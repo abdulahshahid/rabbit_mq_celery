@@ -1,20 +1,5 @@
-version: '3.8'
-
 services:
-  rabbitmq:
-    image: rabbitmq:4-management
-    container_name: rabbitmq
-    ports:
-      - "5672:5672"   # RabbitMQ default port
-      - "15672:15672" # Management UI port
-    volumes:
-      - ./rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
-    healthcheck:
-      test: rabbitmq-diagnostics -q ping
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
+  
   api:
     build: .
     container_name: fastapi_api
@@ -24,11 +9,10 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - RABBITMQ_HOST=rabbitmq
-    depends_on:
-      rabbitmq:
-        condition: service_healthy
-
+      # Use host.docker.internal to route out of this compose network 
+      # and hit the RabbitMQ container exposed on your host's port 5672
+      - RABBITMQ_HOST=host.docker.internal
+      
   consumer:
     build: .
     container_name: fastapi_consumer
@@ -36,19 +20,13 @@ services:
     volumes:
       - .:/code
     environment:
-      - RABBITMQ_HOST=rabbitmq
-    depends_on:
-      rabbitmq:
-        condition: service_healthy
+      - RABBITMQ_HOST=host.docker.internal
 
   celery_worker:
     build: .
     container_name: celery_worker
-    command: celery -A app.core.celery_app worker --loglevel=info -Q email_verification_queue
+    command: celery -A app.core.celery_app worker --loglevel=info -Q auth_queue --without-mingle --without-gossip --without-heartbeat
     volumes:
       - .:/code
     environment:
-      - RABBITMQ_HOST=rabbitmq
-    depends_on:
-      rabbitmq:
-        condition: service_healthy
+      - RABBITMQ_HOST=host.docker.internal
